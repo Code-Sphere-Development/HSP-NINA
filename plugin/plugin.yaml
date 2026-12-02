@@ -1,11 +1,33 @@
 id: nina
 name: {de: NINA Warnungen, en: NINA warnings}
-version: 0.1.0
+version: 0.2.0
 protocol: 1
 executable: plugin-nina   # built by `make build` (go build .)
 config_schema: schema.json
 translations: i18n
 ui:
-  actions:   # admin-only: they reveal the state of the connection
+  pages:   # admin-only; the core serves the script only to users who may see the page
+    - id: nina
+      title: {de: NINA Warnungen, en: NINA warnings}
+      icon: "mdi:alert-outline"
+      element: nina-page
+      script: ui/nina-page.js
+      min: admin
+    - id: add   # opened inside the "Gerät hinzufügen" dialog, not listed next to the overview
+      title: {de: Ort für NINA-Warnungen hinzufügen, en: Add a place for NINA warnings}
+      icon: "mdi:alert-outline"
+      element: nina-add-page
+      script: ui/nina-page.js
+      min: admin
+  add_device:   # the entry in the central "Gerät hinzufügen" dialog
+    page: add
+    title: {de: Ort für NINA-Warnungen hinzufügen, en: Add a place for NINA warnings}
+    description: {de: Einen Landkreis oder eine kreisfreie Stadt suchen (auch über den Namen einer Gemeinde) – für diesen Ort erscheinen die amtlichen Warnungen als Gerät, en: Search a district or independent city (also by the name of a municipality) – the official warnings for that place appear as a device}
+    icon: "mdi:alert-outline"
+  actions:   # all admin-only: they list, search, add and remove places and reveal the connection state
     - {id: status, min: admin}
     - {id: refresh, min: admin}
+    - {id: list, min: admin}
+    - {id: search, min: admin}
+    - {id: add, min: admin}
+    - {id: remove, min: admin}

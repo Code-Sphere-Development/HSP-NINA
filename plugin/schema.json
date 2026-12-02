@@ -1,9 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": [
-    "regions"
-  ],
   "properties": {
     "regions": {
       "type": "array",
@@ -11,7 +8,6 @@
         "type": "string",
         "pattern": "^[0-9]{5}([0-9]{7})?$"
       },
-      "minItems": 1,
       "maxItems": 10,
       "uniqueItems": true,
       "title": "nina.config.regions"
