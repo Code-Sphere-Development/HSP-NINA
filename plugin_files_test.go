@@ -31,7 +31,7 @@ func TestPluginFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := string(raw)
-	for _, want := range []string{"version: 0.2.0", "script: ui/nina-page.js", "element: nina-page", "element: nina-add-page",
+	for _, want := range []string{"version: 0.2.1", "script: ui/nina-page.js", "element: nina-page", "element: nina-add-page",
 		"add_device:", "page: add", "mdi:alert-outline", "Ort für NINA-Warnungen hinzufügen", "Add a place for NINA warnings"} {
 		if !strings.Contains(y, want) {
 			t.Errorf("plugin.yaml lacks %q", want)
@@ -65,6 +65,18 @@ func TestPluginFiles(t *testing.T) {
 		if de["nina.ui.source."+src] == "" || en["nina.ui.source."+src] == "" {
 			t.Errorf("source text %s missing", src)
 		}
+	}
+	// Sandboxed pages: no form submit, actions only through the core's bridge,
+	// the only fetch is the translation fallback.
+	src := string(js)
+	if strings.Contains(src, "<form") || strings.Contains(src, "'form'") || strings.Contains(src, `"submit"`) || strings.Contains(src, "'submit'") {
+		t.Error("the page must not rely on a form submit")
+	}
+	if n := strings.Count(src, "fetch("); n != 1 || !strings.Contains(src, "/config-schema") {
+		t.Errorf("fetch( used %d times; only the config-schema fallback is allowed", n)
+	}
+	if !strings.Contains(src, "window.smarthome.pluginAction(") || strings.Index(src, "coreT('nina.ui.title')") > strings.Index(src, "await fetch(") {
+		t.Error("actions must use pluginAction and t() must be tried before the fetch")
 	}
 	sc, _ := os.ReadFile(filepath.Join("plugin", "schema.json"))
 	if strings.Contains(string(sc), `"required"`) {

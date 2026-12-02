@@ -2,16 +2,34 @@
 // nina-page: the places this system gets NINA warnings for (list, remove) and,
 // inside the "Gerät hinzufügen" dialog, the search that adds one
 // (nina-add-page). The plugin (actions.go, regions.go) stays authoritative.
+// Everything goes through window.smarthome (pluginAction, t); no fetch of /api
+// except the translation fallback, no form element.
 // DOM is built with createElement/textContent only.
 const PLUGIN_ID = 'nina';
 const REFRESH_MS = 10000;
 const SEARCH_DELAY_MS = 250;
 
-// --- texts: the plugin's own translations come with the config schema --------
+// --- texts ---------------------------------------------------------------------
+// Pages of market plugins run in a sandboxed iframe (opaque origin: no /api
+// access of their own, no form submit). The core answers window.smarthome.t(key)
+// with the plugin's own translations there, so t() comes first; the fetch of the
+// config schema is only a fallback outside the sandbox.
 
 let texts = {};
 
+const coreT = (key) => {
+  const t = window.smarthome && window.smarthome.t;
+  if (typeof t !== 'function') return undefined;
+  try {
+    const msg = t(key);
+    return typeof msg === 'string' && msg !== '' && msg !== key ? msg : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 async function loadTexts() {
+  if (coreT('nina.ui.title') !== undefined) return; // t() knows the plugin's texts
   try {
     const res = await fetch(`/api/v1/admin/plugins/${PLUGIN_ID}/config-schema`, { credentials: 'same-origin' });
     if (!res.ok) return;
@@ -23,12 +41,13 @@ async function loadTexts() {
   }
 }
 
+/** The text of a key (t() first, then the fallback texts, then the key). */
+function text(key) {
+  return coreT(key) ?? texts[key] ?? key;
+}
+
 function tr(key, params) {
-  let msg = texts[key];
-  if (msg === undefined) {
-    const t = window.smarthome && window.smarthome.t;
-    msg = (typeof t === 'function' ? t(key) : key) || key;
-  }
+  let msg = text(key);
   if (params) msg = msg.replace(/\{(\w+)\}/g, (whole, name) => (name in params ? String(params[name]) : whole));
   return msg;
 }
@@ -43,7 +62,7 @@ function errorCode(e) {
 
 function errorText(e) {
   const code = errorCode(e);
-  if (code && texts[`nina.err.${code}`] !== undefined) return texts[`nina.err.${code}`];
+  if (code && text(`nina.err.${code}`) !== `nina.err.${code}`) return text(`nina.err.${code}`);
   return e && e.message ? e.message : String(e);
 }
 
@@ -230,6 +249,14 @@ class NinaAddPage extends HTMLElement {
     const input = el('input', { type: 'search', value: this.query, autocomplete: 'off', spellcheck: false, maxLength: 100,
       id: 'q', placeholder: 'Rösrath, Köln, Landkreis Rosenheim …' });
     input.addEventListener('input', () => this.onInput(input.value));
+    // No form element: a sandboxed page cannot submit one. Enter searches at once.
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter') return;
+      ev.preventDefault();
+      clearTimeout(this.timer);
+      this.query = input.value;
+      this.search();
+    });
     const field = el('label', { className: 'field', htmlFor: 'q' }, el('span', { className: 'meta', textContent: tr('nina.add.search') }), input);
     this.listBox = el('div', {});
     this.shadowRoot.replaceChildren(el('style', { textContent: style }), ...messageNodes(this.message), field,
