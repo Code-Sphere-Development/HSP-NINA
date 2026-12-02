@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "regions"
+  ],
+  "properties": {
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9]{5}([0-9]{7})?$"
+      },
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "title": "nina.config.regions"
+    },
+    "poll_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 5,
+      "title": "nina.config.poll_minutes"
+    },
+    "min_severity": {
+      "type": "string",
+      "enum": [
+        "minor",
+        "moderate",
+        "severe",
+        "extreme"
+      ],
+      "default": "minor",
+      "title": "nina.config.min_severity"
+    },
+    "include_dwd": {
+      "type": "boolean",
+      "default": true,
+      "title": "nina.config.include_dwd"
+    },
+    "ignore_all_clear": {
+      "type": "boolean",
+      "default": true,
+      "title": "nina.config.ignore_all_clear"
+    }
+  }
+}

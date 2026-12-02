@@ -1,0 +1,11 @@
+{
+  "nina.config.regions": "Regionen: Amtlicher Regionalschlüssel (ARS), eine je Zeile, 1–10. Zwölf Stellen (z. B. 091620000000) oder nur der fünfstellige Kreis (09162); NINA liefert Daten nur auf Kreisebene, die letzten sieben Stellen werden durch Nullen ersetzt",
+  "nina.config.poll_minutes": "Abfrageintervall in Minuten (1–60)",
+  "nina.config.min_severity": "Niedrigste Warnstufe, die berücksichtigt wird",
+  "nina.config.min_severity.minor": "Gering (minor)",
+  "nina.config.min_severity.moderate": "Mäßig (moderate)",
+  "nina.config.min_severity.severe": "Schwer (severe)",
+  "nina.config.min_severity.extreme": "Extrem (extreme)",
+  "nina.config.include_dwd": "Wetterwarnungen des Deutschen Wetterdienstes (DWD) einbeziehen (können häufig sein)",
+  "nina.config.ignore_all_clear": "Entwarnungen ignorieren"
+}

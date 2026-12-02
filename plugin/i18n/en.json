@@ -1,0 +1,11 @@
+{
+  "nina.config.regions": "Regions: official regional key (ARS), one per line, 1–10. Twelve digits (e.g. 091620000000) or just the five-digit district (09162); NINA only serves district level, the last seven digits are replaced by zeros",
+  "nina.config.poll_minutes": "Poll interval in minutes (1–60)",
+  "nina.config.min_severity": "Lowest severity that counts",
+  "nina.config.min_severity.minor": "Minor",
+  "nina.config.min_severity.moderate": "Moderate",
+  "nina.config.min_severity.severe": "Severe",
+  "nina.config.min_severity.extreme": "Extreme",
+  "nina.config.include_dwd": "Include weather warnings of the German Weather Service (DWD, can be frequent)",
+  "nina.config.ignore_all_clear": "Ignore all-clear messages"
+}
