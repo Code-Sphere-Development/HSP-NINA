@@ -23,6 +23,7 @@ const (
 type fakeSink struct {
 	mu      sync.Mutex
 	devices []pluginsdk.Device
+	removed []string
 	states  []rec
 	logs    []string
 }
@@ -39,6 +40,13 @@ func (s *fakeSink) UpsertDevice(d pluginsdk.Device) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.devices = append(s.devices, d)
+	return nil
+}
+
+func (s *fakeSink) RemoveDevice(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.removed = append(s.removed, id)
 	return nil
 }
 

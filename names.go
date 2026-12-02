@@ -42,7 +42,6 @@ func text(locale, key string) string {
 	return textDE[key]
 }
 
-// regionName is the name of the device of a region. The plugin does not
-// resolve the key to a place name (that needs the 1 MB Regionalschlüssel
-// list), so it is "NINA <ARS>"; the administrator renames the device.
-func regionName(ars string) string { return "NINA " + ars }
+// regionName is the name of the device of a region: "NINA <Kreis>" from the
+// embedded table, "NINA <ARS>" for a key the table does not know.
+func regionName(ars string) string { return "NINA " + displayName(ars) }

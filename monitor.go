@@ -36,6 +36,7 @@ func capID(ars, key string) string { return ars + "-" + key }
 // sink is what the monitor reports to (the SDK client).
 type sink interface {
 	UpsertDevice(pluginsdk.Device) error
+	RemoveDevice(extID string) error
 	StateWithReason(extCapID string, avail pluginsdk.Availability, reason string, reported any) error
 	Logf(level, format string, args ...any)
 }
@@ -58,6 +59,7 @@ type region struct {
 	lastErr  string
 	lastPoll time.Time
 	active   int
+	removed  bool              // guarded by monitor.mu
 	reported map[string]string // capability → last report, to send changes only
 }
 
@@ -70,18 +72,89 @@ type monitor struct {
 	store  *store
 	now    func() time.Time
 
-	mu      sync.Mutex // guards regions' fields read by status
+	mu      sync.Mutex // guards the regions slice and the fields of regions read by status
 	regions []*region
 }
 
 func newMonitor(cl *client, out sink, cfg config, locale string, st *store, now func() time.Time, filtersChanged bool) *monitor {
 	m := &monitor{cl: cl, out: out, cfg: cfg, locale: normalizeLocale(locale), store: st, now: now}
 	for _, ars := range cfg.Regions {
-		m.regions = append(m.regions, &region{ars: ars, details: map[string]cachedDetail{},
-			quiet: filtersChanged || !st.known(ars), reported: map[string]string{}})
+		m.regions = append(m.regions, m.newRegion(ars, filtersChanged))
 	}
 	st.prune(cfg.Regions, now())
 	return m
+}
+
+func (m *monitor) newRegion(ars string, filtersChanged bool) *region {
+	return &region{ars: ars, details: map[string]cachedDetail{}, quiet: filtersChanged || !m.store.known(ars),
+		reported: map[string]string{}}
+}
+
+// snapshot is the current list of regions.
+func (m *monitor) snapshot() []*region {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]*region(nil), m.regions...)
+}
+
+func (m *monitor) watches(ars string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.regions {
+		if r.ars == ars {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *monitor) isRemoved(r *region) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return r.removed
+}
+
+// addRegion starts watching ars and reports its device at once; the first
+// poll of a new region announces nothing. False if it is already watched.
+func (m *monitor) addRegion(ars string) bool {
+	m.mu.Lock()
+	for _, r := range m.regions {
+		if r.ars == ars {
+			m.mu.Unlock()
+			return false
+		}
+	}
+	r := m.newRegion(ars, false)
+	m.regions = append(m.regions, r)
+	m.mu.Unlock()
+	if err := m.out.UpsertDevice(m.device(ars)); err != nil {
+		m.out.Logf("warn", "reporting the device of region %s failed: %v", ars, err)
+	}
+	return true
+}
+
+// removeRegion stops watching ars and removes its device and its
+// remembered warnings. False if it was not watched.
+func (m *monitor) removeRegion(ars string) bool {
+	m.mu.Lock()
+	found := false
+	for i, r := range m.regions {
+		if r.ars == ars {
+			r.removed = true
+			m.regions = append(m.regions[:i:i], m.regions[i+1:]...)
+			found = true
+			break
+		}
+	}
+	m.mu.Unlock()
+	if !found {
+		return false
+	}
+	if err := m.out.RemoveDevice(ars); err != nil {
+		m.out.Logf("warn", "removing the device of region %s failed: %v", ars, err)
+	}
+	m.store.forget(ars)
+	return true
 }
 
 func (m *monitor) device(ars string) pluginsdk.Device {
@@ -122,7 +195,7 @@ func trKey(key string) string {
 
 // announce reports the devices.
 func (m *monitor) announce() {
-	for _, r := range m.regions {
+	for _, r := range m.snapshot() {
 		if err := m.out.UpsertDevice(m.device(r.ars)); err != nil {
 			m.out.Logf("warn", "reporting the device of region %s failed: %v", r.ars, err)
 		}
@@ -131,6 +204,9 @@ func (m *monitor) announce() {
 
 // send reports a state if it differs from the last one reported.
 func (m *monitor) send(r *region, key string, avail pluginsdk.Availability, reason string, v any) {
+	if m.isRemoved(r) {
+		return
+	}
 	b, _ := json.Marshal(v)
 	sig := string(avail) + "|" + reason + "|" + string(b)
 	if r.reported[key] == sig {
@@ -145,8 +221,8 @@ func (m *monitor) send(r *region, key string, avail pluginsdk.Availability, reas
 // round polls every region once (a region is not asked more often than
 // minPollGap).
 func (m *monitor) round(ctx context.Context) {
-	for _, r := range m.regions {
-		if ctx.Err() != nil {
+	for _, r := range m.snapshot() {
+		if ctx.Err() != nil || m.isRemoved(r) {
 			return
 		}
 		if !r.lastPoll.IsZero() && m.now().Sub(r.lastPoll) < minPollGap {
@@ -215,6 +291,9 @@ func (m *monitor) pollRegion(ctx context.Context, r *region) {
 // events announces warnings that are new, or whose severity rose, in the
 // order they were sent. The first poll of a region only remembers.
 func (m *monitor) events(r *region, active []warning) {
+	if m.isRemoved(r) {
+		return
+	}
 	now := m.now()
 	m.store.touch(r.ars)
 	byAge := append([]warning(nil), active...)
@@ -235,6 +314,9 @@ func (m *monitor) events(r *region, active []warning) {
 }
 
 func (m *monitor) fire(r *region, w warning) {
+	if m.isRemoved(r) {
+		return
+	}
 	st := map[string]any{"event": w.Severity, "seq": m.store.nextSeq(), "id": w.ID, "headline": w.Headline,
 		"severity": w.Severity, "provider": w.Provider, "region": r.ars}
 	// Not through send: every occurrence counts, even an identical one.
@@ -340,8 +422,8 @@ func (m *monitor) status() []map[string]any {
 	defer m.mu.Unlock()
 	var out []map[string]any
 	for _, r := range m.regions {
-		out = append(out, map[string]any{"region": r.ars, "active": r.active, "last_error": r.lastErr,
-			"last_poll": timeValue(r.lastPoll), "failures": strconv.Itoa(r.fails)})
+		out = append(out, map[string]any{"region": r.ars, "name": displayName(r.ars), "active": r.active, "last_error": r.lastErr,
+			"polled": !r.lastPoll.IsZero(), "last_poll": timeValue(r.lastPoll), "failures": strconv.Itoa(r.fails)})
 	}
 	return out
 }

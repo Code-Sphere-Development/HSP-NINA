@@ -141,3 +141,10 @@ func (s *store) touch(ars string) {
 		s.data.Regions[ars] = map[string]seenEntry{}
 	}
 }
+
+// forget drops a region and its warnings.
+func (s *store) forget(ars string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.data.Regions, ars)
+}

@@ -50,7 +50,7 @@ func TestParseConfig(t *testing.T) {
 	if err != nil || len(c.Regions) != 3 || c.PollMinutes != 60 || c.MinSeverity != "severe" || c.IncludeDWD || c.IgnoreAllClear {
 		t.Errorf("comma separated / overrides: %+v, %v", c, err)
 	}
-	bad := []string{`{}`, `{"regions":[]}`, `{"regions":["abc"]}`, `{"regions":["09162"],"poll_minutes":0}`,
+	bad := []string{`{"regions":["abc"]}`, `{"regions":["09162"],"poll_minutes":0}`,
 		`{"regions":["09162"],"poll_minutes":61}`, `{"regions":["09162"],"min_severity":"huge"}`, `{"regions":5}`, `[1]`,
 		`{"regions":["01001","02002","03003","04004","05005","06006","07007","08008","09009","10010","11011"]}`}
 	for _, b := range bad {
@@ -58,8 +58,12 @@ func TestParseConfig(t *testing.T) {
 			t.Errorf("accepted %s", b)
 		}
 	}
-	if _, err := parseConfig(nil); err == nil {
-		t.Error("empty configuration accepted")
+	// Regions are optional: places are added in "Gerät hinzufügen".
+	for _, ok := range []string{`{}`, `{"regions":[]}`, ``} {
+		c, err := parseConfig(json.RawMessage(ok))
+		if err != nil || len(c.Regions) != 0 {
+			t.Errorf("config %q: %+v, %v", ok, c, err)
+		}
 	}
 }
 
@@ -573,7 +577,7 @@ func TestNames(t *testing.T) {
 	for _, loc := range []string{"de", "en"} {
 		m := &monitor{locale: loc}
 		d := m.device(arsA)
-		if d.ExternalID != arsA || d.Name != "NINA "+arsA {
+		if d.ExternalID != arsA || d.Name != "NINA München" {
 			t.Errorf("device = %+v", d)
 		}
 		types := map[string]string{}

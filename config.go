@@ -11,7 +11,8 @@ import (
 )
 
 // config is the plugin configuration (plugin/schema.json), with defaults
-// applied.
+// applied. Regions are optional: places are mostly added in "Gerät
+// hinzufügen" (userregions.go).
 type config struct {
 	Regions        []string // normalised ARS, in configured order, unique
 	PollMinutes    int
@@ -70,9 +71,6 @@ func parseRegions(raw json.RawMessage) ([]string, error) {
 		if !slices.Contains(out, n) {
 			out = append(out, n)
 		}
-	}
-	if len(out) == 0 {
-		return nil, errors.New("configuration: regions is required (1 to 10 regional keys)")
 	}
 	if len(out) > maxRegions {
 		return nil, fmt.Errorf("configuration: at most %d regions", maxRegions)

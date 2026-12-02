@@ -24,6 +24,8 @@ type handler struct {
 	refresh    chan struct{}      // asks the loop to poll now
 	locale     string             // system language from Welcome ("" means German)
 	store      *store
+	user       userRegions // regions added in the UI
+	userList   []string
 	lastErr    string
 
 	// Seams (zero values select the real ones).
@@ -59,6 +61,15 @@ func (h *handler) start(ctx context.Context, out sink, raw json.RawMessage) erro
 		dir = *h.dataDir
 	}
 	h.store = loadStore(dir, h.clock(), func(msg string) { out.Logf("warn", "%s", msg) })
+	h.user = userRegions{dir: dir}
+	list, skipped, uerr := h.user.load()
+	switch {
+	case uerr != nil:
+		out.Logf("warn", "reading the regions added in the UI failed: %v", uerr)
+	case skipped > 0:
+		out.Logf("warn", "%d invalid or repeated entries in %s were skipped", skipped, userRegionsFile)
+	}
+	h.userList = list
 	if dir == "" {
 		out.Logf("warn", "no data directory: announced warnings are not kept across restarts, the first poll after a start announces nothing")
 	}
@@ -86,7 +97,9 @@ func (h *handler) begin(cfg config) {
 	if base == "" {
 		base = apiBase
 	}
-	h.mon = newMonitor(newClient(base), h.out, cfg, h.locale, h.store, h.clock, changed)
+	eff := cfg
+	eff.Regions = mergeRegions(cfg.Regions, h.userList)
+	h.mon = newMonitor(newClient(base), h.out, eff, h.locale, h.store, h.clock, changed)
 	h.mon.announce()
 	h.refresh = make(chan struct{}, 1)
 	if h.manual {
@@ -124,7 +137,7 @@ func (h *handler) unconfigure() {
 	h.mon, h.configured = nil, false
 	h.mu.Unlock()
 	if m != nil {
-		for _, r := range m.regions {
+		for _, r := range m.snapshot() {
 			for _, k := range capKeys {
 				m.send(r, k, pluginsdk.Unavailable, "not_configured", nil)
 			}
@@ -159,10 +172,22 @@ func (h *handler) Snapshot(context.Context, string) ([]byte, string, error) {
 	return nil, "", pluginsdk.Errorf("unsupported", "the NINA plugin has no snapshots")
 }
 
-func (h *handler) Action(_ context.Context, action string, _ json.RawMessage) (json.RawMessage, error) {
+func (h *handler) Action(_ context.Context, action string, payload json.RawMessage) (json.RawMessage, error) {
+	var (
+		res any
+		err error
+	)
 	switch action {
 	case "status":
-		return json.Marshal(h.status())
+		res = h.status()
+	case "list":
+		res = h.actionList()
+	case "search":
+		res, err = h.actionSearch(payload)
+	case "add":
+		res, err = h.actionAdd(payload)
+	case "remove":
+		res, err = h.actionRemove(payload)
 	case "refresh":
 		h.mu.Lock()
 		ch, configured := h.refresh, h.configured
@@ -173,9 +198,14 @@ func (h *handler) Action(_ context.Context, action string, _ json.RawMessage) (j
 			default:
 			}
 		}
-		return json.Marshal(map[string]any{"requested": configured})
+		res = map[string]any{"requested": configured}
+	default:
+		return nil, pluginsdk.Errorf("unknown_action", "unknown action %q", action)
 	}
-	return nil, pluginsdk.Errorf("unknown_action", "unknown action %q", action)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(res)
 }
 
 // status is {configured, regions: [...], last_error}.
