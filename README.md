@@ -9,7 +9,7 @@ die Hochwasserzentralen (LHP), die Polizei sowie die Dienste KATWARN und BIWAPP.
 
 ## Was es kann
 
-Je Region ein Gerät **NINA <ARS>** (umbenennbar) mit diesen Werten:
+Je Ort ein Gerät **NINA <Kreisname>** (umbenennbar; für einen Schlüssel, den die Tabelle nicht kennt: **NINA <ARS>**) mit diesen Werten:
 
 | Wert | Art | Inhalt |
 |---|---|---|
@@ -46,18 +46,40 @@ Pakete sind nicht signiert: nur aus diesem Repo installieren.
 
 ## Einrichtung
 
-### Den Regionalschlüssel (ARS) finden
+### Orte auswählen: „Gerät hinzufügen“
 
-Der Amtliche Regionalschlüssel ist ein 12-stelliger Schlüssel (z. B. `091620000000` für die Stadt München). Die amtliche Liste liefert
-das [XRepository](https://www.xrepository.de/api/xrepository/urn:de:bund:destatis:bevoelkerungsstatistik:schluessel:rs_2021-07-31/download/Regionalschl_ssel_2021-07-31.json)
-(Spalten *Schlüssel* und *Name*); Statistikportale und Wikipedia nennen ihn je Kreis ebenfalls.
+In HomeSphere unter **Gerät hinzufügen → Ort für NINA-Warnungen hinzufügen** den Ort suchen und auf **Hinzufügen** klicken. Die Suche
+findet Landkreise und kreisfreie Städte, auch über den **Namen einer Gemeinde** („Rösrath“ findet den Rheinisch-Bergischen Kreis, „Köln“ die
+Stadt Köln), unabhängig von Groß- und Kleinschreibung und Umlauten („Rosrath“, „Roesrath“, „Duesseldorf“). Treffer, die mit dem Suchwort
+beginnen, stehen vorn, Kreisnamen vor Gemeindenamen; was schon angelegt ist, trägt „bereits angelegt“. Das Gerät entsteht sofort und heißt nach
+dem Kreis (z. B. **NINA Rheinisch-Bergischer Kreis**); die erste Abfrage eines neuen Ortes löst kein Ereignis aus.
 
-NINA liefert Daten **nur auf Kreisebene**. Deshalb zählen nur die ersten fünf Stellen (Land, Regierungsbezirk, Kreis); die **letzten sieben
-Stellen werden durch Nullen ersetzt**. Das Plugin erledigt das selbst: Sie dürfen den Schlüssel Ihrer Gemeinde (`091621234567`), den
-Kreisschlüssel (`091620000000`) oder nur die fünf Stellen (`09162`) eintragen, alles wird zu `091620000000`. Zwei Einträge, die zum
-selben Kreis führen, zählen einmal. Den Ortsnamen löst das Plugin nicht auf (dafür wäre die große Schlüsselliste nötig): das Gerät heißt
-`NINA <ARS>` und lässt sich umbenennen. HomeSphere stellt den Standort des Hauses den Plugins nicht zur Verfügung, „Region aus Standort“
-gibt es deshalb nicht.
+Die Übersicht unter **Verwaltung → Erweiterungen → Plugins → NINA Warnungen** (Seite „NINA Warnungen“) zeigt die gewählten Orte nach Name sortiert mit
+der aktuellen Zahl der Warnungen und **Entfernen**. Die so gewählten Orte liegen in `regions.json` im Datenverzeichnis des Plugins (atomar geschrieben,
+nur für den Plugin-Benutzer lesbar); höchstens 20 Orte zusammen mit denen aus der Konfiguration. Beim Entfernen verschwindet das Gerät.
+
+Aktionen der Seiten (nur Administratoren): `list`, `search` (`{q}`, höchstens 20 Treffer), `add` und `remove` (`{ars}`), dazu `status` und `refresh`.
+
+### Ortsdaten
+
+Die Tabelle der 401 Landkreise und kreisfreien Städte (mit Kreis-Schlüssel) und der rund 10 800 Gemeindenamen steckt im Programm
+(`data/regions.json`, `data/gemeinden.json`, per `go:embed`); das Plugin lädt dafür nichts nach. Sie stammt aus den amtlichen Codelisten des
+Statistischen Bundesamts im [XRepository](https://www.xrepository.de): *Regionalschlüssel* (`schluessel:rs`, Version **2026-11-30**, alle Gemeinden)
+und *Kreis* (`schluessel:kreis`, Version **2026-01-31**). Erzeugt am 2. Dezember 2026 mit `go generate ./...` (Werkzeug: `tools/genregions`, es
+lädt die beiden Listen von den URLs im Quelltext; mit `-rs` und `-kreis` lassen sich lokale Dateien angeben). Bei Gebietsreformen die Versionen in
+`tools/genregions/main.go` anheben, neu erzeugen und die beiden JSON-Dateien einchecken. Landkreise heißen „Landkreis X“, wo der amtliche Name kein „Kreis“
+enthält (so ist der Landkreis Rosenheim von der Stadt Rosenheim zu unterscheiden), kreisfreie Städte nur „X“.
+
+### Weitere Regionen in der Konfiguration (für Fortgeschrittene)
+
+Zusätzlich lässt sich unter Plugins → NINA Warnungen die Einstellung `regions` ausfüllen (Amtlicher Regionalschlüssel, eine je Zeile, höchstens 10, optional).
+Diese Regionen werden mit den per „Gerät hinzufügen“ gewählten **zusammengeführt** (die Konfiguration gewinnt, kein Schlüssel doppelt); sie lassen sich
+nur dort wieder entfernen (die Seite sagt „in der Konfiguration entfernen“). Auch sie heißen nach dem Kreis, nicht mehr „NINA <ARS>“.
+
+Der Amtliche Regionalschlüssel ist 12-stellig (z. B. `091620000000` für München). NINA liefert Daten **nur auf Kreisebene**: nur die ersten fünf Stellen
+zählen, die **letzten sieben werden durch Nullen ersetzt**. Das Plugin erledigt das selbst: Gemeindeschlüssel (`091621234567`), Kreisschlüssel
+(`091620000000`) oder nur die fünf Stellen (`09162`) werden zu `091620000000`. HomeSphere stellt den Standort des Hauses den Plugins nicht zur Verfügung, „Region
+aus Standort“ gibt es deshalb nicht.
 
 ### Einstellungen
 
@@ -65,7 +87,7 @@ In der Verwaltung unter Plugins → NINA Warnungen:
 
 | Einstellung | Bedeutung |
 |---|---|
-| `regions` | 1–10 Regionen, eine je Zeile (12 Stellen, oder die ersten 5) |
+| `regions` | optional und für Fortgeschrittene: bis zu 10 weitere Regionen, eine je Zeile (12 Stellen, oder die ersten 5) |
 | `poll_minutes` | Abfrageintervall in Minuten, 1–60, Standard 5 |
 | `min_severity` | niedrigste berücksichtigte Stufe: `minor` (Standard), `moderate`, `severe`, `extreme` |
 | `include_dwd` | Wetterwarnungen des DWD einbeziehen, Standard an (sie können häufig sein) |
@@ -78,7 +100,7 @@ Die Plugin-Aktionen (nur Administratoren) sind `status` (je Region: Zahl der War
 
 ## Beispiel: Push bei einer neuen schweren Warnung
 
-Automation mit dem Auslöser **Ereignis** auf dem Gerät „NINA 091620000000“, Ereignis „Neue Warnung“, Ereignisse `severe` und `extreme`,
+Automation mit dem Auslöser **Ereignis** auf dem Gerät „NINA München“, Ereignis „Neue Warnung“, Ereignisse `severe` und `extreme`,
 und der Aktion „Benachrichtigung senden“ mit dem Text aus dem Ereignis (Überschrift: `headline`). Wer bei jeder Stufe benachrichtigt werden
 will, wählt alle vier Ereignisse. Zusätzlich lässt sich der Binärsensor „Warnung aktiv“ als Bedingung oder für ein Dashboard-Widget
 (z. B. rote Kachel, wenn an) verwenden.
@@ -115,6 +137,7 @@ Zwecken verwendet werden; maßgeblich ist <https://warnung.bund.de>. Das Plugin 
 
 ```sh
 make build                                  # plugin/plugin-nina
+go generate ./...                           # Ortstabelle neu erzeugen (lädt vom XRepository)
 go test ./...                               # Tests nutzen nur lokale Fake-Server, nie die echte API
 make check SMARTHOME=/pfad/zu/smarthome     # Paket prüfen
 make package SMARTHOME=/pfad/zu/smarthome   # Pakete in dist/
